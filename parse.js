@@ -39,6 +39,9 @@
     if (m) return toNum(m[1], m[2]);
     m = s.match(/([\d.,]+)\s*([KMB])?\s*subscribers?\b/i);
     if (m) return toNum(m[1], m[2]);
+    // 読み上げ用ラベル「152 thousand subscribers」
+    m = s.match(/([\d.,]+)\s*(thousand|million|billion)\s*subscribers?\b/i);
+    if (m) return toNum(m[1], { thousand: 'k', million: 'm', billion: 'b' }[m[2].toLowerCase()]);
     return null;
   }
 

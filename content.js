@@ -32,6 +32,7 @@
   const MAX_CONCURRENT = 3;
   const MAX_CACHE = 5000;
   const MAX_VIEW_RETRY = 6;
+  const CACHE_KEY = 'subCache2';
 
   let settings = { ...DEFAULTS };
   let range = {};
@@ -75,7 +76,7 @@
         subCache.clear();
         entries.forEach(([k, v]) => subCache.set(k, v));
       }
-      chrome.storage.local.set({ subCache: Object.fromEntries(entries) });
+      chrome.storage.local.set({ [CACHE_KEY]: Object.fromEntries(entries) });
     }, 2000);
   }
 
@@ -90,60 +91,99 @@
     }
   }
 
-  function subsFromHtml(html) {
-    // 動画ページ: videoOwnerRenderer の subscriberCountText
-    const i = html.indexOf('"subscriberCountText"');
-    if (i >= 0) {
-      const v = P.parseSubs(html.slice(i, i + 800));
-      if (v != null) return v;
+  // 動画ページの ytInitialData を取り出す
+  function extractInitialData(html) {
+    const mark = 'var ytInitialData = ';
+    const s = html.indexOf(mark);
+    if (s < 0) return null;
+    const e = html.indexOf(';</script>', s);
+    if (e < 0) return null;
+    try {
+      return JSON.parse(html.slice(s + mark.length, e));
+    } catch (_) {
+      return null;
     }
-    // チャンネルページ: ヘッダーのメタデータ
-    const m = html.match(/チャンネル登録者(?:数)?(?:\s|\\u00a0)*[\d.,０-９]+(?:\s|\\u00a0)*[千万億]?人|[\d.,]+(?:\s|\\u00a0)*[KMB]?(?:\s|\\u00a0)*subscribers?/i);
-    return m ? P.parseSubs(m[0]) : null;
   }
 
-  // 自分がそのチャンネルを登録しているか（true / false / null=不明）
-  function subscribedFromHtml(html) {
-    const i = html.indexOf('"subscribeButtonRenderer"');
-    if (i >= 0) {
-      const m = html.slice(i, i + 4000).match(/"subscribed":(true|false)/);
-      if (m) return m[1] === 'true';
+  // 動画ページから「その動画の投稿者」の情報だけを読む。
+  // （ページ全体を検索すると、おすすめ欄など別チャンネルの登録者数を拾ってしまうため）
+  // 戻り値: { v: 登録者数|null, s: 登録済みか true/false/null, keys: 追加のキャッシュキー }
+  function ownerInfoFromWatchHtml(html) {
+    const out = { v: null, s: null, keys: [] };
+    const data = extractInitialData(html);
+    const contents = data?.contents?.twoColumnWatchNextResults?.results?.results?.contents || [];
+    const sec = contents.find((c) => c.videoSecondaryInfoRenderer)?.videoSecondaryInfoRenderer;
+    const owner = sec?.owner?.videoOwnerRenderer;
+    if (owner) {
+      const t = owner.subscriberCountText;
+      out.v =
+        P.parseSubs(t?.simpleText) ??
+        P.parseSubs((t?.runs || []).map((r) => r.text).join('')) ??
+        P.parseSubs(t?.accessibility?.accessibilityData?.label);
+      const sb = sec.subscribeButton?.subscribeButtonRenderer || owner.subscriptionButton;
+      if (typeof sb?.subscribed === 'boolean') out.s = sb.subscribed;
+      const be = owner.navigationEndpoint?.browseEndpoint;
+      if (be?.browseId) out.keys.push(channelKey('/channel/' + be.browseId));
+      if (be?.canonicalBaseUrl) out.keys.push(channelKey(be.canonicalBaseUrl));
+      return out;
     }
-    const m = html.match(/"isSubscribed":(true|false)/);
-    return m ? m[1] === 'true' : null;
+    // JSON が読めなかった場合：投稿者欄以降に限定して文字列から探す
+    const i = html.indexOf('"videoSecondaryInfoRenderer"');
+    if (i >= 0) {
+      const chunk = html.slice(i, i + 20000);
+      const j = chunk.indexOf('"subscriberCountText"');
+      if (j >= 0) out.v = P.parseSubs(chunk.slice(j, j + 600));
+      const m = chunk.match(/"subscribed":(true|false)/);
+      if (m) out.s = m[1] === 'true';
+    }
+    return out;
   }
 
-  // 戻り値: { v: 登録者数 or null, s: 登録済みか true/false/null }
-  function getChannelInfo(key, url) {
+  const channelKey = (path) => {
+    let p = path;
+    try {
+      p = decodeURIComponent(path);
+    } catch (_) {}
+    return 'c:' + p.toLowerCase();
+  };
+
+  function cached(key) {
     const c = subCache.get(key);
-    const fresh =
-      c &&
-      Date.now() - c.t < (c.v == null ? SUB_TTL_UNKNOWN : SUB_TTL) &&
-      (!settings.keepSubscribed || 's' in c); // 旧形式のキャッシュは取り直す
-    if (fresh) return Promise.resolve({ v: c.v, s: c.s ?? null });
-    if (pending.has(key)) return pending.get(key);
+    if (!c) return null;
+    if (Date.now() - c.t >= (c.v == null ? SUB_TTL_UNKNOWN : SUB_TTL)) return null;
+    return { v: c.v, s: c.s ?? null };
+  }
+
+  // keys: このカードで使えるキャッシュキー（チャンネル → 動画の順）
+  // 戻り値: { v: 登録者数 or null, s: 登録済みか true/false/null }
+  function getChannelInfo(keys, videoId) {
+    for (const k of keys) {
+      const c = cached(k);
+      if (c) return Promise.resolve(c);
+    }
+    // 同じチャンネルの動画が並んでいても取得は1回にまとめる
+    for (const k of keys) if (pending.has(k)) return pending.get(k);
+
     const p = new Promise((resolve) => {
       queue.push(async () => {
-        let v = null;
-        let s = null;
+        let info = { v: null, s: null, keys: [] };
         try {
-          const res = await fetch(url, { credentials: 'include' });
-          if (res.ok) {
-            const html = await res.text();
-            v = subsFromHtml(html);
-            s = subscribedFromHtml(html);
-          }
+          const res = await fetch('/watch?v=' + encodeURIComponent(videoId), {
+            credentials: 'include',
+          });
+          if (res.ok) info = ownerInfoFromWatchHtml(await res.text());
         } catch (_) {
           /* ネットワークエラーは unknown 扱い */
         }
-        subCache.set(key, { v, s, t: Date.now() });
+        const entry = { v: info.v, s: info.s, t: Date.now() };
+        for (const k of new Set([...keys, ...info.keys])) subCache.set(k, entry);
         persistCache();
-        pending.delete(key);
-        resolve({ v, s });
+        keys.forEach((k) => pending.delete(k));
+        resolve({ v: info.v, s: info.s });
       });
       pump();
     });
-    pending.set(key, p);
+    keys.forEach((k) => pending.set(k, p));
     return p;
   }
 
@@ -273,19 +313,15 @@
 
     const ch = channelPath(card);
     const vid = videoId(href);
-    let key, url;
-    if (ch) {
-      key = 'c:' + ch.toLowerCase();
-      url = location.origin + ch;
-    } else if (vid) {
-      key = 'v:' + vid;
-      url = location.origin + '/watch?v=' + vid;
-    } else {
+    if (!vid) {
       applyVisibility(card, decide(views, { v: null, s: null }));
       return;
     }
+    const keys = [];
+    if (ch) keys.push(channelKey(ch));
+    keys.push('v:' + vid);
 
-    const info = await getChannelInfo(key, url);
+    const info = await getChannelInfo(keys, vid);
     if (card.dataset.ytfKey !== href || card.dataset.ytfGen !== g) return; // 途中で状態が変わった
     applyVisibility(card, decide(views, info));
     setBadge(card, info);
@@ -326,7 +362,9 @@
   chrome.storage.sync.get(DEFAULTS, (s) => {
     settings = { ...DEFAULTS, ...s, pages: { ...DEFAULTS.pages, ...(s.pages || {}) } };
     computeRange();
-    chrome.storage.local.get({ subCache: {} }, ({ subCache: saved }) => {
+    chrome.storage.local.remove('subCache'); // v1.1 以前の誤った値が入ったキャッシュ
+    chrome.storage.local.get({ [CACHE_KEY]: {} }, (r) => {
+      const saved = r[CACHE_KEY];
       for (const [k, v] of Object.entries(saved || {})) subCache.set(k, v);
       rescanAll();
     });
@@ -339,7 +377,7 @@
       }
       computeRange();
       rescanAll();
-    } else if (area === 'local' && changes.subCache && !changes.subCache.newValue) {
+    } else if (area === 'local' && changes[CACHE_KEY] && !changes[CACHE_KEY].newValue) {
       subCache.clear();
       rescanAll();
     }

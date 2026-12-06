@@ -67,6 +67,6 @@
   });
 
   $('clearCache').addEventListener('click', () => {
-    chrome.storage.local.remove('subCache', () => flash('キャッシュを消去しました'));
+    chrome.storage.local.remove(['subCache', 'subCache2'], () => flash('キャッシュを消去しました'));
   });
 })();
