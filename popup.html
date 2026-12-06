@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header>
+    <h1>YouTube フィルター</h1>
+    <label class="switch"><input type="checkbox" id="enabled" /><span></span></label>
+  </header>
+
+  <section>
+    <h2>再生数</h2>
+    <div class="row">
+      <input id="minViews" placeholder="下限 例: 1万" />
+      <span>〜</span>
+      <input id="maxViews" placeholder="上限 例: 100万" />
+    </div>
+  </section>
+
+  <section>
+    <h2>チャンネル登録者数</h2>
+    <div class="row">
+      <input id="minSubs" placeholder="下限 例: 1000" />
+      <span>〜</span>
+      <input id="maxSubs" placeholder="上限 例: 10万" />
+    </div>
+    <label class="check"><input type="checkbox" id="keepSubscribed" /> 登録済みチャンネルは登録者数の条件外でも表示</label>
+    <p class="hint">「1万」「10k」「1.5M」「5000」のように入力。空欄は制限なし。</p>
+  </section>
+
+  <section>
+    <h2>条件外の動画</h2>
+    <div class="row radios">
+      <label><input type="radio" name="mode" value="hide" /> 非表示</label>
+      <label><input type="radio" name="mode" value="dim" /> 半透明</label>
+    </div>
+    <label class="check"><input type="checkbox" id="hideUnknown" /> 数値が取れない動画（ライブ等）も対象外にする</label>
+    <label class="check"><input type="checkbox" id="showBadge" /> 登録者数バッジを表示</label>
+  </section>
+
+  <section>
+    <h2>適用するページ</h2>
+    <div class="grid">
+      <label class="check"><input type="checkbox" data-page="home" /> ホーム</label>
+      <label class="check"><input type="checkbox" data-page="search" /> 検索結果</label>
+      <label class="check"><input type="checkbox" data-page="watch" /> 再生ページの関連動画</label>
+      <label class="check"><input type="checkbox" data-page="other" /> その他（登録・チャンネル等）</label>
+    </div>
+  </section>
+
+  <footer>
+    <span id="status"></span>
+    <button id="clearCache">登録者数キャッシュを消去</button>
+  </footer>
+
+  <script src="parse.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "YouTube 登録者数・再生数フィルター",
+  "version": "1.1.0",
+  "description": "YouTubeの動画一覧を、再生数とチャンネル登録者数の範囲で非表示・半透明にします。",
+  "permissions": ["storage"],
+  "host_permissions": ["https://www.youtube.com/*"],
+  "content_scripts": [
+    {
+      "matches": ["https://www.youtube.com/*"],
+      "js": ["parse.js", "content.js"],
+      "css": ["content.css"],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "YouTube フィルター設定"
+  }
+}

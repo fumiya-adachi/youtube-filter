@@ -1,0 +1,27 @@
+.ytf-hidden {
+  display: none !important;
+}
+
+.ytf-dim {
+  opacity: 0.15 !important;
+  transition: opacity 0.15s;
+}
+.ytf-dim:hover {
+  opacity: 1 !important;
+}
+
+.ytf-badge {
+  display: inline-block;
+  margin: 4px 0 0;
+  padding: 1px 7px;
+  border-radius: 9px;
+  font-size: 11px;
+  line-height: 16px;
+  font-family: Roboto, Arial, sans-serif;
+  background: #065fd4;
+  color: #fff;
+  white-space: nowrap;
+}
+.ytf-badge.ytf-badge-subscribed {
+  background: #188038;
+}
