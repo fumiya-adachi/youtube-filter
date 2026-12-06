@@ -31,6 +31,22 @@
   </section>
 
   <section>
+    <h2>ワード</h2>
+    <textarea id="words" rows="4" placeholder="1行に1ワード&#10;例: 切り抜き&#10;/まとめ|総集編/ （正規表現）"></textarea>
+    <p id="wordsError" class="error"></p>
+    <div class="row radios">
+      <label><input type="radio" name="wordMode" value="exclude" /> 含む動画を隠す</label>
+      <label><input type="radio" name="wordMode" value="include" /> 含む動画だけ表示</label>
+    </div>
+    <div class="row radios">
+      <span class="sub">対象:</span>
+      <label><input type="checkbox" id="wordTitle" /> タイトル</label>
+      <label><input type="checkbox" id="wordChannel" /> チャンネル名</label>
+    </div>
+    <p class="hint">全角/半角・大文字/小文字は区別しません。「#」で始まる行はメモとして無視されます。</p>
+  </section>
+
+  <section>
     <h2>条件外の動画</h2>
     <div class="row radios">
       <label><input type="radio" name="mode" value="hide" /> 非表示</label>

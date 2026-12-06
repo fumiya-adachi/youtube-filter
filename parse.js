@@ -28,6 +28,9 @@
     if (m) return toNum(m[1], m[2]);
     m = s.match(/([\d.,]+)\s*([KMB])?\s*views?\b/i);
     if (m) return toNum(m[1], m[2]);
+    // 読み上げ用ラベル「6.4 million views」
+    m = s.match(/([\d.,]+)\s*(thousand|million|billion)\s*views?\b/i);
+    if (m) return toNum(m[1], { thousand: 'k', million: 'm', billion: 'b' }[m[2].toLowerCase()]);
     return null;
   }
 
@@ -62,7 +65,64 @@
     return n.toLocaleString('ja-JP');
   }
 
-  const api = { norm, parseViews, parseSubs, parseInput, formatCount };
+  // ワード照合用の正規化：全角/半角・大文字/小文字の違いを吸収
+  function normText(s) {
+    return String(s || '').normalize('NFKC').toLowerCase();
+  }
+
+  // 1行1ワード。「/.../」で囲むと正規表現。「#」で始まる行はコメント
+  function compileWords(text) {
+    const out = [];
+    for (let line of String(text || '').split(/\r?\n/)) {
+      line = line.trim();
+      if (!line || line.startsWith('#')) continue;
+      const re = line.match(/^\/(.+)\/([a-z]*)$/);
+      if (re) {
+        try {
+          const flags = re[2].includes('i') ? re[2] : re[2] + 'i';
+          out.push({ re: new RegExp(re[1], flags.replace(/[gy]/g, '')) });
+        } catch (_) {
+          out.push({ error: line });
+        }
+      } else {
+        out.push({ word: normText(line) });
+      }
+    }
+    return out.filter((m) => !m.error);
+  }
+
+  function invalidWords(text) {
+    return String(text || '')
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter((l) => /^\/(.+)\/([a-z]*)$/.test(l))
+      .filter((l) => {
+        const m = l.match(/^\/(.+)\/([a-z]*)$/);
+        try {
+          new RegExp(m[1], m[2].replace(/[gy]/g, ''));
+          return false;
+        } catch (_) {
+          return true;
+        }
+      });
+  }
+
+  function matchWords(matchers, text) {
+    const raw = String(text || '');
+    const n = normText(raw);
+    return matchers.some((m) => (m.re ? m.re.test(raw) || m.re.test(n) : n.includes(m.word)));
+  }
+
+  const api = {
+    norm,
+    parseViews,
+    parseSubs,
+    parseInput,
+    formatCount,
+    compileWords,
+    invalidWords,
+    matchWords,
+  };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.YTF_PARSE = api;
 })(typeof window !== 'undefined' ? window : globalThis);

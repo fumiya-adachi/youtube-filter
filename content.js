@@ -12,6 +12,10 @@
     hideUnknown: false,
     showBadge: true,
     keepSubscribed: true, // 登録済みチャンネルは登録者数の条件を無視
+    words: '', // 1行に1ワード。/正規表現/ も可
+    wordMode: 'exclude', // 'exclude' = 含む動画を隠す | 'include' = 含む動画だけ表示
+    wordTitle: true,
+    wordChannel: true,
     pages: { home: true, search: true, watch: true, other: true },
   };
 
@@ -46,7 +50,11 @@
       r[k] = Number.isFinite(v) ? v : null;
     }
     range = r;
+    matchers = P.compileWords(settings.words);
   }
+  let matchers = [];
+  const wordFilterActive = () =>
+    matchers.length > 0 && (settings.wordTitle || settings.wordChannel);
   const viewFilterActive = () => range.minViews != null || range.maxViews != null;
   const subFilterActive = () => range.minSubs != null || range.maxSubs != null;
 
@@ -211,9 +219,14 @@
     const texts = [];
     card
       .querySelectorAll(
-        '#metadata-line span, .inline-metadata-item, [class*="metadata-text"], [class*="MetadataSubhead"], [class*="metadata-row"]'
+        '#metadata-line span, .inline-metadata-item, [class*="metadata-text" i], [class*="metadatatext" i], [class*="metadatasubhead" i], [class*="metadata-row" i], [class*="metadatarow" i]'
       )
-      .forEach((e) => texts.push(e.textContent));
+      .forEach((e) => {
+        // 新しいレイアウトは表示が「6.4M」だけで、「views」は aria-label にしかない
+        const label = e.getAttribute('aria-label');
+        if (label) texts.push(label);
+        texts.push(e.textContent);
+      });
     const t = card.querySelector('#video-title[aria-label], #video-title-link[aria-label], a[aria-label][href*="/watch"], a[aria-label][href^="/shorts/"]');
     if (t) texts.push(t.getAttribute('aria-label'));
     for (const s of texts) {
@@ -221,6 +234,45 @@
       if (v != null) return v;
     }
     return null;
+  }
+
+  function getTitle(card) {
+    const el = card.querySelector(
+      '#video-title, h3 a, h3, [class*="lockup-metadata"] [class*="title"]'
+    );
+    if (!el) return '';
+    return (el.getAttribute('title') || el.textContent || '').trim();
+  }
+
+  function getChannelName(card) {
+    const sels = [
+      'ytd-channel-name #text',
+      '#channel-name #text',
+      '#channel-name',
+      'a[href^="/@"]',
+      'a[href^="/channel/"]',
+      '[class*="metadata-row" i]', // 新しいレイアウトでは1行目がチャンネル名
+      '[class*="metadatarow" i]',
+    ];
+    for (const sel of sels) {
+      for (const el of card.querySelectorAll(sel)) {
+        const t = (el.textContent || '').trim();
+        if (t && !el.closest('.ytf-badge')) return t;
+      }
+    }
+    return '';
+  }
+
+  // true = 表示してよい, false = 隠す, null = まだ文字が描画されていない
+  function wordsOk(card) {
+    if (!wordFilterActive()) return true;
+    const parts = [];
+    if (settings.wordTitle) parts.push(getTitle(card));
+    if (settings.wordChannel) parts.push(getChannelName(card));
+    const text = parts.filter(Boolean).join('\n');
+    if (!text) return null;
+    const hit = P.matchWords(matchers, text);
+    return settings.wordMode === 'include' ? hit : !hit;
   }
 
   // ---------- 判定と反映 ----------
@@ -291,8 +343,9 @@
     }
 
     const views = getViews(card);
-    if (views == null && viewFilterActive()) {
-      // 再生数がまだ描画されていない可能性 → 次回スキャンで再試行
+    let wOk = wordsOk(card);
+    if ((views == null && viewFilterActive()) || wOk === null) {
+      // 再生数やタイトルがまだ描画されていない可能性 → 次回スキャンで再試行
       const tries = +(card.dataset.ytfTry || 0) + 1;
       card.dataset.ytfTry = tries;
       if (tries < MAX_VIEW_RETRY) {
@@ -301,6 +354,13 @@
       }
     }
     card.dataset.ytfGen = g;
+    if (wOk === null) wOk = !settings.hideUnknown;
+
+    if (!wOk) {
+      // ワードで隠れる動画は登録者数を取りに行かない
+      applyVisibility(card, false);
+      return;
+    }
 
     if (!subFilterActive()) {
       applyVisibility(card, decide(views, undefined));

@@ -17,6 +17,10 @@ section { padding: 10px 0; border-top: 1px solid #eee; }
 .radios { gap: 16px; margin-bottom: 6px; }
 .check { display: block; margin: 4px 0; }
 .grid .check { margin: 3px 0; }
+textarea { width: 100%; padding: 6px 8px; border: 1px solid #ccc; border-radius: 6px; font: inherit; resize: vertical; margin-bottom: 6px; }
+.error { margin: 0 0 6px; font-size: 11px; color: #d93025; }
+.error:empty { display: none; }
+.sub { color: #555; font-size: 12px; }
 .hint { margin: 6px 0 0; font-size: 11px; color: #777; }
 footer { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid #eee; padding-top: 10px; }
 #status { font-size: 11px; color: #188038; }
@@ -34,6 +38,8 @@ button:hover { background: #eee; }
   body { background: #202124; color: #e8eaed; }
   h2, .hint { color: #aaa; }
   section, footer { border-color: #3c4043; }
+  textarea { background: #303134; color: #e8eaed; border-color: #5f6368; }
+  .sub { color: #aaa; }
   .row input, button { background: #303134; color: #e8eaed; border-color: #5f6368; }
   .row input.invalid { background: #5c2b29; }
 }

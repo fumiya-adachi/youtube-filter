@@ -11,6 +11,10 @@
     hideUnknown: false,
     showBadge: true,
     keepSubscribed: true,
+    words: '',
+    wordMode: 'exclude',
+    wordTitle: true,
+    wordChannel: true,
     pages: { home: true, search: true, watch: true, other: true },
   };
   const NUM_FIELDS = ['minViews', 'maxViews', 'minSubs', 'maxSubs'];
@@ -47,12 +51,28 @@
       });
     }
 
+    const words = $('words');
+    const wordsError = $('wordsError');
+    words.value = s.words || '';
+    let wt;
+    words.addEventListener('input', () => {
+      const bad = P.invalidWords(words.value);
+      wordsError.textContent = bad.length ? '正しくない正規表現: ' + bad.join(', ') : '';
+      clearTimeout(wt);
+      wt = setTimeout(() => save({ words: words.value }), 500);
+    });
+
+    document.querySelectorAll('input[name="wordMode"]').forEach((r) => {
+      r.checked = r.value === s.wordMode;
+      r.addEventListener('change', () => save({ wordMode: r.value }));
+    });
+
     document.querySelectorAll('input[name="mode"]').forEach((r) => {
       r.checked = r.value === s.mode;
       r.addEventListener('change', () => save({ mode: r.value }));
     });
 
-    for (const f of ['hideUnknown', 'showBadge', 'keepSubscribed']) {
+    for (const f of ['hideUnknown', 'showBadge', 'keepSubscribed', 'wordTitle', 'wordChannel']) {
       $(f).checked = s[f];
       $(f).addEventListener('change', (e) => save({ [f]: e.target.checked }));
     }
